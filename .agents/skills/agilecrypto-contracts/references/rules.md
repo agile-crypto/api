@@ -1,0 +1,65 @@
+# Full cross-repository rule catalogue
+
+AC IDs are the catalog IDs. Golden IDs retain their existing meaning; do not create competing R rules.
+“Local” means an available check, not a configured CI gate. A named test covers only its scenarios.
+
+## Contracts and generated code
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-1 | Keep public/provider/storage source owners, wire packages and published import identity distinct. Provider-go does not publish storage; Python bindings are a separate distribution. | `api/proto/messages/key_management.proto:5`; `citius-server/proto/server/provider/key_management.proto:4`; `citius-core/proto/store/key.proto:4`; `citius-python-sdk/pyproject.toml:14` | review |
+| AC-2 | Preserve numbers, names, types, optional presence and oneof semantics. Reserve removed fields/enum values; run FILE comparison against an explicit supported baseline. Reservations do not make deletions FILE-compatible. | `api/proto/buf.yaml:5`; `api/proto/messages/key_management.proto:99`; `api/proto/messages/key_management.proto:167`; `citius-core/proto/store/key.proto:63`; `citius-server/proto/server/provider/key_management.proto:35` | local `buf breaking`; reservations/semantic migration: review; no breaking CI invocation found |
+| AC-3 | Change sources/generators, not generated bindings manually. Review full source-SHA-linked publication, module dependencies and downstream updates. R1.10 excludes graph artifacts; generated-only destinations and canonical core store are scoped exceptions. | `citius-plans/GOLDEN_RULES.md:25`; `api/.github/workflows/publish-citius-api-go.yml:92`; `api/.github/workflows/publish-citius-api-go.yml:120`; `citius-server/.github/workflows/publish-citius-provider-go.yml:117`; `citius-core/Makefile:116` | review; named `publish` jobs generate/build but do not diff existing Go bindings against their source |
+
+## Layering
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-4 | Apply R1: vocabulary/error leaves, adapter-free core and sibling isolation; core service orchestrates, handlers use narrow request factories, conversions stay in core, new ports are remotable. Optional missing provider capabilities return CodeNotImplemented. Do not cache factory results. | `citius-plans/GOLDEN_RULES.md:16`; `citius-plans/GOLDEN_RULES.md:19`; `citius-plans/GOLDEN_RULES.md:22`; `citius-plans/GOLDEN_RULES.md:24`; `citius-core/.golangci.yml:30`; `citius-core/.golangci.yml:125`; `citius-server/.golangci.yml:37` | depguard `core-is-leaf`, `errors-is-leaf`, `*-no-siblings`, `core-no-adapters`, `grpc-handlers-thin`; orchestration/conversion/lifetime/capabilities/remotability: review |
+
+## Errors
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-5 | R2.1–R2.3: return domain errors or nil; typed Op/Code; New/Wrap with outer context; test IsXxx/As/codes, not strings. Entity validator fmt.Errorf exceptions do not authorize service errors. | `citius-core/errors/errors.go:3`; `citius-core/errors/errors.go:14`; `citius-core/errors/errors.go:30`; `citius-core/errors/errors.go:39`; `citius-core/errors/codes.go:62`; `citius-core/.golangci.yml:156`; `citius-core/.golangci.yml:195` | forbidigo `fmt.Errorf` with declared exclusions; errorlint partial; typed Op/complete error-return contract: review |
+| AC-6 | R2.4: implemented handler errors go through ToStatusError; GRPCCode owns the mapping. Handlers must not call status.Error/Errorf/New/Newf directly, including an import alias. Core cannot import grpc/status. | `citius-core/errors/codes.go:28`; `citius-server/internal/grpc/status/status.go:41`; `citius-server/.golangci.yml:83`; `citius-server/.golangci.yml:124`; `citius-core/.golangci.yml:139` | server forbidigo with type analysis; core depguard `core-no-adapters`; default-build/non-excluded files only |
+| AC-7 | R2.5/A1: only outer domain Message crosses northbound, not Wrapped/Op. R2.6/A2: unexpected non-domain errors are logged and returned as Internal / internal error. Do not add cause disclosure to “improve” error detail. | `citius-plans/GOLDEN_RULES.md:35`; `citius-plans/GOLDEN_RULES.md:36`; `citius-server/internal/grpc/status/status.go:47`; `citius-server/internal/grpc/status/status.go:49`; `citius-server/internal/grpc/status/status_test.go:106`; `citius-server/internal/grpc/status/status_test.go:91` | `TestToStatusError_WrappedDomainError_ExposesOnlyOuterMessage`, `TestToStatusError_UnknownError_ReturnsInternal`; logging/redaction on new paths: review |
+
+## Validation and metadata
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-8 | R3: authorize before protected access, reject unconsumed fields, convert with core helpers and revalidate domain rules. Nil dependencies fail explicitly; start-up checks establish provider/template consistency. Wire annotations need an actual validator on each entrypoint. | `citius-plans/GOLDEN_RULES.md:44`; `citius-plans/GOLDEN_RULES.md:46`; `citius-plans/GOLDEN_RULES.md:47`; `citius-plans/GOLDEN_RULES.md:48`; `citius-server/internal/grpc/keymanagement/key_management_handler.go:52`; `citius-server/internal/grpc/keymanagement/key_management_handler.go:117`; `citius-server/internal/provider/software/reqvalidate.go:48`; `api/proto/messages/encryption.proto:25` | review; `TestProviderMethods_rejectRequestsViolatingCELConstraints` at software provider boundary only, not universal northbound enforcement |
+| AC-9 | R2.7: missing ProviderOutput/algorithm_output is Internal, not successful empty metadata; unknown policy fields fail; unreported implementation properties cannot satisfy required assurance. | `citius-core/service/provider_output.go:19`; `citius-core/service/provider_output_test.go:11`; `citius-core/policy/rules_test.go:83`; `citius-core/provider/match_internal_test.go:11`; `citius-server/internal/provider/contract_test.go:27` | `TestRequireProviderOutput`, `TestParseRules_unknownFieldsRejected`, `TestSatisfies`, `TestBackends_alwaysSetProviderOutput`; backend enumeration/new-path completeness: review |
+| AC-10 | Preserve typed scope/parameter ownership and optional false vs absent. Carry complete metadata through storage/replay, including digest_hash; user_context is not authenticated identity. Test supported SDK and embedded/remote parity rather than assuming it. | `api/proto/messages/key_management.proto:105`; `api/proto/messages/key_management.proto:109`; `api/proto/messages/metadata.proto:308`; `api/proto/messages/metadata.proto:343`; `api/proto/messages/metadata.proto:354`; `citius-python-sdk/src/citius_sdk/metadata.py:37`; `citius-go-sdk/embedded/go.mod:1` | review; consumer tests are repository-specific, no universal parity gate |
+
+## Tests and conformance
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-11 | Preserve the C snapshot pin, RPC manifest and declared divergences; field-number-derived unions, C presence, struct_size and ABI are separate contracts. Human-approved pin changes require an explicit reconciliation; agents must not weaken cases. | `citius-c-api/conformance/DESCRIPTOR_PROVENANCE.md:18`; `citius-c-api/conformance/rpc_manifest.yaml:21`; `citius-c-api/conformance/DIVERGENCES.yaml:3`; `citius-c-api/include/agc/agc_abi.h:55`; `citius-c-api/tests/CMakeLists.txt:49`; `citius-c-api/conformance/tier4_abi_baseline.sh:31` | CTest `tier1_vocabulary`, `tier1c_oneof_tags`, `tier1b_surface`, `tier1c_fields` conditional on Python; `tier4_abi` conditional on tools/library/baseline; ABI/pin review |
+| AC-12 | R4: table/negative tests, exact status.Code, real-wiring smoke and provider contracts; independent crypto vectors/interop. Every new check needs a negative control. Never loosen expectations or edit conformance cases to pass; test scenarios/contracts/invariants, not trivial mocks/getters. | `citius-plans/GOLDEN_RULES.md:54`; `citius-plans/GOLDEN_RULES.md:55`; `citius-plans/GOLDEN_RULES.md:56`; `citius-plans/GOLDEN_RULES.md:57`; `citius-plans/GOLDEN_RULES.md:58`; `citius-plans/GOLDEN_RULES.md:59`; `citius-plans/GOLDEN_RULES.md:60`; `citius-server/Makefile:161`; `citius-core/scripts/golden_rules_diff.py:91` | depguard `no-test-deps-in-prod`; existing smoke/provider tests run in server `ci`; exact coverage/independent proof/negative controls: review; changed assertions only warn |
+
+## Security
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-13 | R5: opaque provider material, metadata/public halves in KeyMetadata, catalogue clones, policy in core and per-resource authz. Explicit ExportKey material is a separate authorized contract, not permission to leak stored private envelopes. Retained material cannot regain exportability/approved lineage. Never log secrets/PINs/credentials; use secret references where the design requires them. The old universal Extractable=false default is not current code. | `citius-plans/GOLDEN_RULES.md:66`; `citius-plans/GOLDEN_RULES.md:67`; `citius-plans/GOLDEN_RULES.md:68`; `citius-plans/GOLDEN_RULES.md:69`; `citius-plans/GOLDEN_RULES.md:70`; `citius-core/service/key_metadata.go:106`; `api/proto/messages/key_management.proto:334`; `citius-core/service/key_provenance.go:54`; `citius-core/service/key_provenance_test.go:50`; `citius-core/key/key_version.go:25` | `TestKeptProvenance_neverRegainsExtractabilityOrLineage` covers retained-material non-escalation; custody/export/secret logging/authz/policy/full provenance: review |
+
+## Style, commits and declarations
+
+| ID | Rule | Evidence (path:line) | Enforced |
+|---|---|---|---|
+| AC-14 | R6 and R2.8: no shipping panic/exit/fatal stubs; ctx first, domain-only functional options, server-interface assertions, documented mappings, slog key/value logs, lowercase aliases/snake_case/export docs; core does not log. One plan task per commit and make ci before commit; no process IDs in new production comments; explicit paths, no bypass/amend/unrequested push. | `citius-plans/GOLDEN_RULES.md:38`; `citius-plans/GOLDEN_RULES.md:76`; `citius-plans/GOLDEN_RULES.md:77`; `citius-plans/GOLDEN_RULES.md:78`; `citius-plans/GOLDEN_RULES.md:79`; `citius-plans/GOLDEN_RULES.md:80`; `citius-plans/GOLDEN_RULES.md:81`; `citius-server/.golangci.yml:86`; `citius-core/.golangci.yml:172`; `citius-core/scripts/golden_rules_diff.py:23`; `citius-server/.githooks/pre-push:14` | forbidigo/revive default-build scope; golden_rules_diff.py errors on matching added comments; installed pre-push make ci; ctx/options/core logging/mapping quality/commit/staging/approval: review |
+| AC-15 | Per change, declare symbols/signatures/errors/breaking status, affected RPCs and changed arrows in design.md; use recorded impact.json and after pages. These declarations do not prove wire/SDK/C ABI completeness. | `citius-plans/PLAN_FORMAT.md:39`; `citius-plans/PLAN_FORMAT.md:50`; `citius-plans/PLAN_FORMAT.md:60`; `citius-plans/PLAN_FORMAT.md:69`; `engineering-practice/plan/plancheck.py:112`; `engineering-practice/plan/plancheck.py:151` | local plancheck K1–K4/L1–L4 for recorded Go impact and flow consistency; other compatibility/coverage: review; no citius-plans CI found |
+
+## Golden-rule crosswalk
+
+| Golden family | Applied here | Evidence | Enforcement boundary |
+|---|---|---|---|
+| R1.1–R1.10 Layering | AC-1/3/4: owners, leaves, sibling/adapter fences, orchestration, factories, core conversion, capabilities, narrow/remotable ports, generation | `citius-plans/GOLDEN_RULES.md:16`; `citius-plans/GOLDEN_RULES.md:25` | Named depguard fences only; runtime lifetime/port semantics/conversion/generation ownership remain review |
+| R2.1–R2.8 Errors | AC-5/6/7/9/14: structured errors, exact mapper, A1/A2, fail closed, no fatal stubs | `citius-plans/GOLDEN_RULES.md:31`; `citius-plans/GOLDEN_RULES.md:38` | forbidigo/errorlint/depguard and named tests are partial; do not invent detailed wire-code support |
+| R3.1–R3.5 Boundaries | AC-8: authz, unsupported inputs, conversion, domain revalidation, constructor/start-up checks | `citius-plans/GOLDEN_RULES.md:44`; `citius-plans/GOLDEN_RULES.md:48` | Mostly review; provider validator is not a northbound interceptor |
+| R4.1–R4.7 Tests | AC-11/12: real scenarios, exact errors, smoke, controls, no weakening, interop | `citius-plans/GOLDEN_RULES.md:54`; `citius-plans/GOLDEN_RULES.md:60` | Test dependency fence and configured tests; assertion edits warn; no universal conformance protection |
+| R5.1–R5.5 Security | AC-7/13: material/public boundary, non-escalation, policy/authz, secrets | `citius-plans/GOLDEN_RULES.md:66`; `citius-plans/GOLDEN_RULES.md:70` | R5.2 default text is stale; retained provenance test is not per-key HSM attestation |
+| R6.1–R6.6 Style/commits | AC-14: comments, ctx/options, interface/mapping docs, logs/names, human-controlled commits | `citius-plans/GOLDEN_RULES.md:76`; `citius-plans/GOLDEN_RULES.md:81` | Added-comment check/lint and installed hooks only; no hook-enforced approval or staging policy |
