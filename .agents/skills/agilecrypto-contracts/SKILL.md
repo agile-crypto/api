@@ -1,6 +1,6 @@
 ---
 name: agilecrypto-contracts
-description: "Use before planning, changing or reviewing a Citius interface across repositories: public/provider/storage protobuf compatibility, generated bindings, SDK and C ABI consumers, gRPC errors, conformance and golden rules R1–R6. Declare the affected contracts and distinguish real checks from review-only obligations."
+description: "Use before planning, changing or reviewing a Citius interface that crosses repositories: public, provider or storage protobufs, generated bindings, SDK and C consumers, gRPC error mapping and golden rules R1–R6."
 ---
 # Agilecrypto contracts
 
@@ -12,9 +12,8 @@ Apply it to `api`, `citius-api-go`, `citius-provider-go`, `citius-core`, `citius
 For `ossl-go`, review the adapter-facing behavior; it does not own Citius wire schemas.
 For `citius-plans`, this skill only describes per-change contract declarations.
 
-Catalog revision is `api@60aa503`.
-Evidence describes the current working trees, including unreleased changes, not just HEAD.
-Public source is `api/proto/`, package `caas.crypto.v1`; it currently has 98 RPCs.
+Evidence describes each repository's default branch; feature branches and local checkouts are not evidence.
+Public source is `api/proto/`, package `caas.crypto.v1`.
 Provider source is server-owned `caas.provider.v1`; canonical storage is core-owned `caas.storage.v1`.
 Current code/config wins over old design examples. Record disagreements, do not silently normalize them.
 Every evidence path below is relative to the Citius workspace root.
@@ -32,9 +31,10 @@ Every evidence path below is relative to the Citius workspace root.
 | `citius-provider-go/gen/provider/` | Generated provider Go contract | The same public API types/messages |
 | `citius-core/{errors,service,provider}/` | Domain codes, conversions, orchestration and backend ports | Vocabulary and generated contracts, not adapters |
 | `citius-server/internal/grpc/`, `internal/provider/`, `vault-storage/` | Transport mapping and concrete adapters | Narrow core ports and published contracts |
-| `citius-go-sdk/client/`, separate `embedded/` module | Remote wrappers and opt-in in-process transport | Published API; server dependency only in embedded mode |
+| `citius-go-sdk/client/` | Remote gRPC wrappers | Published public Go bindings only |
+| `citius-server/embed/` | Public in-process handler boundary for embedding Go programs | Server wiring; public generated service types |
 | `citius-python-sdk/src/`, `citius-ui/src/` | Async clients and session-bound UI consumers | Separate `citius-api-python` distribution, then Python SDK |
-| `citius-c-api/include/agc/`, `conformance/` | Independent C ABI and pinned-snapshot projection | Its descriptor pin, manifest and divergence register |
+| `citius-c-api/include/agc/`, `conformance/` | Header-only C contract checked against a pinned descriptor; implemented elsewhere (citius-rust) | Its descriptor pin, manifest and divergence register |
 | `citius-plans/changes/<id>/` | Declared before/after contracts and affected flows | Recorded impact analysis; not runtime enforcement |
 
 ## Before you change code
@@ -48,7 +48,7 @@ Every evidence path below is relative to the Citius workspace root.
 7. Preserve field/enum numbers, reserved names/numbers, oneof membership and optional presence.
 8. Trace each accepted field to enforcement or explicit rejection, including embedded entrypoints.
 9. Trace domain errors through `errors.GRPCCode` and `grpcstatus.ToStatusError` to SDK/UI handling.
-10. Check metadata replay, provider output, policy/authz, opaque material and exportability semantics.
+10. Check metadata replay, provider output, policy/authz, opaque material and extractability semantics.
 11. Name the binding releases and consumer dependency updates; inspect sibling `replace`/editable paths.
 12. Declare changed symbols, signatures, errors and breaking status in the change's Contract table.
 13. Use `impact.json` and `flows/<Service>.<Rpc>.after.archify.md` to declare reached RPCs and changed arrows.
@@ -73,26 +73,30 @@ Every evidence path below is relative to the Citius workspace root.
 15. **AC-15:** Declare per-change contracts and flow impact; evidence/plan checks do not replace runtime tests.
 
 Read [RULES.md](./RULES.md) for the self-contained enforcement column.
-The R5.2 `Extractable` default wording is stale: current code uses exportability and inferred provenance.
-Do not restate the old default as implemented; preserve non-escalation and report the gap.
+GOLDEN_RULES §7 lists mechanical checks (depguard `grpc-handlers-thin`, `core-no-adapters`, forbidigo on
+gRPC `status` and `panic`, `golden_rules_diff.py`, pre-commit hooks) that the core and server `.golangci.yml`
+files on `main` do not carry. Treat those rules as review until the config has them.
 
 ## Before you commit or approve
 
-Commands below are found in config or were confirmed locally. Run from the stated directory.
+Commands below come from each repository's CI workflow, Makefile or README on `main`. Run from the stated directory.
 Generation, build, installation and full CI can write state; do not run them during a read-only audit.
 
 | Directory | Gate / local command | Limit |
 |---|---|---|
-| `api/proto/` | `buf lint`; `buf build` | Lint/build passed; neither tests compatibility |
-| `api/proto/` | `buf breaking --against '../.git#ref=main,subdir=proto'` | Local review check; six current diagnostics; absent from publication CI |
+| `api/proto/` | `buf lint`; `buf build` | Publish workflows run `buf lint`; neither tests compatibility |
+| `api/proto/` | `buf breaking --against '../.git#ref=main,subdir=proto'` | Local review check; no workflow runs it |
 | `citius-server/proto/` | `buf lint --path server/provider`; `buf build --path server/provider` | Source checks, not generated-snapshot parity |
-| `citius-server/proto/` | `buf breaking --against '../.git#ref=main,subdir=proto' --path server/provider` | Passed locally; not a CI gate |
-| `citius-core/proto/` | `buf lint`; `buf breaking --against '../.git#ref=main,subdir=proto' --path store` | Lint passed; one storage breaking diagnostic |
-| `citius-core/`, `citius-server/` | `make ci BASE=origin/main` | Configured CI jobs `ci`; server also runs smoke; full gate results unconfirmed |
-| `citius-go-sdk/` | `make ci` | Existing Makefile target, no tracked lint config/CI; client-only, not embedded |
-| `citius-python-sdk/` | `ruff check .`; `pytest`; `python -m build` | CI job `test`, Python 3.10/3.12; no mypy gate |
-| `citius-ui/` | `uv run ruff format --check src tests`; `uv run ruff check src tests`; `uv run mypy`; `uv run pytest -q` | CI job `quality`; selected mypy scope and sibling SDK source |
-| `citius-c-api/` | `ctest --test-dir build --output-on-failure` | Documented build required; Python registration conditional; ABI check can exit 0 without checking |
+| `citius-server/proto/` | `buf breaking --against '../.git#ref=main,subdir=proto' --path server/provider` | Local review check; not a CI gate |
+| `citius-core/proto/` | `buf lint`; `buf breaking --against '../.git#ref=main,subdir=proto' --path store` | Local only; core CI runs no buf step |
+| `citius-core/` | `go build ./...`; `go vet ./...`; `go test ./... -race -count=1`; `golangci-lint run` | Steps of `citius-core/.github/workflows/ci.yml`; core has no Makefile |
+| `citius-server/` | `make proto`; `make ci OPENSSL_PREFIX=<OpenSSL 3.5+ install>` | CI job `ci`: lint-go, buf lint, race tests, smoke; `make help` lists targets |
+| `citius-go-sdk/` | `golangci-lint run ./client/...`; `go test ./client/... -race -count=1` | Workflow `merge-gate`; Makefile has no `ci` target |
+| `citius-python-sdk/` | `ruff check .`; `pytest`; `python -m build` | CI job `test` over its Python matrix; no mypy gate |
+| `citius-ui/` | `uv run ruff format --check src tests`; `uv run ruff check src tests`; `uv run mypy`; `uv run pytest -q` | CI job `quality`; needs the `citius-python-sdk` submodule |
+| `citius-c-api/` | `cmake -S . -B build`; `cmake --build build`; `ctest --test-dir build --output-on-failure` | Header-only; conformance needs Python protobuf and pyyaml; ABI check skips without abidw or `AGC_ABI_LIB` |
+
+The golangci-lint version is pinned in each repository's workflow; read it there, do not restate it.
 
 The public/provider publication jobs lint, generate and build assembled bindings, not all consumers.
 Do not hand-edit generated output. Generated-only destination trees and canonical core `store/`
@@ -104,10 +108,10 @@ Run changed consumer tests and name skips; a green generated build is not intero
 - [api-conventions](../api-conventions/SKILL.md): public schema conventions and source-specific checks.
 - [citius-proto-sync](../citius-proto-sync/SKILL.md): exact generation, publication and update procedure.
 - [intent-api-design](../intent-api-design/SKILL.md): typed scopes, templates, properties and metadata semantics.
-- [citius-boundary-pattern](../citius-boundary-pattern/SKILL.md): detailed ports, factories and layering.
-- [citius-security-review](../citius-security-review/SKILL.md): detailed security review and disclosure.
-- [citius-provider-go-conventions](../citius-provider-go-conventions/SKILL.md): provider binding specifics.
-- [citius-api-go-conventions](../citius-api-go-conventions/SKILL.md): public binding specifics.
+- [citius-boundary-pattern](https://github.com/agile-crypto/citius-core/blob/HEAD/.agents/skills/citius-boundary-pattern/SKILL.md): detailed ports, factories and layering.
+- the `citius-security-review` skill (kept private; factory agents have it): detailed security review and disclosure.
+- [citius-provider-go-conventions](https://github.com/agile-crypto/citius-provider-go/blob/HEAD/.agents/skills/citius-provider-go-conventions/SKILL.md): provider binding specifics.
+- [citius-api-go-conventions](https://github.com/agile-crypto/citius-api-go/blob/HEAD/.agents/skills/citius-api-go-conventions/SKILL.md): public binding specifics.
 
 ## References
 
@@ -120,8 +124,8 @@ Run changed consumer tests and name skips; a green generated build is not intero
 
 ## Where the contracts are not enforced yet
 
-- FILE breaking is configured but omitted from the gates: `api/.github/workflows/publish-citius-api-go.yml:39`; `citius-core/Makefile:94`.
-- Provider generated context/constraints exceed source: `citius-provider-go/gen/provider/key_management.pb.go:46`.
-- Consumers still use removed provider configuration: `citius-go-sdk/client/keymanagement/requests.go:142`.
-- Detailed CryptoErrorCode documentation exceeds the A1 mapper: `api/proto/types/common.proto:797`; `citius-server/internal/grpc/status/status.go:47`.
-- C conformance targets 90 pinned RPCs, not current API parity: `citius-c-api/conformance/tier1b_surface.py:38`.
+- FILE breaking is configured in each `proto/buf.yaml` but no workflow or Makefile runs it: `api/proto/buf.yaml` (`breaking`); `citius-server/Makefile` (target `lint-proto`).
+- GOLDEN_RULES §7 checks are absent from `main` configs: `citius-plans/GOLDEN_RULES.md` (§ 7. Mechanical checks); `citius-core/.golangci.yml` (`depguard`); `citius-server/.golangci.yml` (`depguard`).
+- SDKs still send `provider_configuration`, which the server rejects: `citius-go-sdk/client/keymanagement/requests.go` (`WithProviderConfiguration`); `citius-server/internal/grpc/keymanagement/key_management_handler.go` (`rejectUnconsumedCreateFields`).
+- Detailed CryptoErrorCode documentation exceeds the A1 mapper: `api/proto/types/common.proto` (`CryptoErrorCode`); `citius-server/internal/grpc/status/status.go` (`ToStatusError`).
+- C conformance proves its pinned descriptor only; compare the pin with api `main` before claiming parity: `citius-c-api/conformance/DESCRIPTOR_PROVENANCE.md`.

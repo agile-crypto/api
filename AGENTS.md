@@ -44,12 +44,12 @@ People and agents working here use these skills, kept in `.agents/skills/`. The 
 installs and updates them from the project's catalog by pull request; change them there, not in this repo.
 
 - `add-algorithm`: Steps to add a cryptographic algorithm to Citius behind a template, with provider support, properties, tests and docs. Use when a card asks for a new algorithm or parameter set.
-- `agilecrypto-contracts`: Use before planning, changing or reviewing a Citius interface across repositories: public/provider/storage protobuf compatibility, generated bindings, SDK and C ABI consumers, gRPC errors, conformance
+- `agilecrypto-contracts`: Use before planning, changing or reviewing a Citius interface that crosses repositories: public, provider or storage protobufs, generated bindings, SDK and C consumers, gRPC error mapping and golden rules R1–R6.
 - `api-conventions`: Use before changing, planning or reviewing the api repository, Citius's protobuf source of truth. Covers intent-based contracts, Buf rules, validation, generated bindings and release workflows.
-- `citius-proto-sync`: Synchronize Citius protobuf contracts, generated Go/Python binding releases and consumers after a public API, provider or storage proto change. Use to review generation, publishing order, import paths
-- `code-graph`: Use before grepping or reading many files in a repo: build or refresh the repo's graphify knowledge graph and ask it where something is defined, who calls it, what a change affects and how a flow runs
-- `factory-knowledge`: Use at the start of every card and whenever you are unsure what a project wants: where the project's design goals, each repo's facts and rules, the card's own history and your notes live, which one wi
-- `intent-api-design`: Review Citius RPC, message, domain and SDK changes against the intent-based API: scopes, typed parameters, templates, properties, policy and metadata. Use before planning or reviewing public cryptogra
+- `citius-proto-sync`: Synchronize Citius protobuf contracts, generated Go/Python binding releases and consumers after a public API, provider or storage proto change. Use to review generation, publishing order, import paths, compatibility and source/output drift.
+- `code-graph`: Use before grepping or reading many files in a repo: build or refresh the repo's graphify knowledge graph and ask it where something is defined, who calls it, what a change affects and how a flow runs; then read only what it points to.
+- `factory-knowledge`: Use at the start of every card and whenever you are unsure what a project wants: where the project's design goals, each repo's facts and rules, the card's own history and your notes live, which one wins, and how to change what agents know (by pull request, never by memory).
+- `intent-api-design`: Review Citius RPC, message, domain and SDK changes against the intent-based API: scopes, typed parameters, templates, properties, policy and metadata. Use before planning or reviewing public cryptographic contracts and their consumers.
 
 ## Rules
 
@@ -64,7 +64,7 @@ These rules apply to `api`. Evidence, check results and exceptions are in `.agen
 | API-1 | Public protos use `caas.crypto.v1` and the existing `citius-api-go/gen/go/{types,messages,services}` paths. Preserve the root barrel's actual `gen/go` layout. | lint/CI; path review |
 | API-2 | Do not renumber or reuse published fields/enum values. Reserve removed numbers and names. Run FILE breaking against the supported baseline; reservations alone do not make deletion FILE-compatible. | review; explicit Buf breaking, not CI |
 | API-3 | Use PascalCase types/services/RPCs, lower_snake_case fields/oneofs, UPPER_SNAKE_CASE enum values and zero unspecified. Do not enable enum aliases. Preserve existing value prefixes/ranges. | lint/CI; prefix/range review |
-| API-4 | Scope denotes caller input shape. Create/transform scope and optional template are independent fields; the live core requires a concrete scope and policy. Explicit templates must match scope and policy. | review; consumer validation/tests |
+| API-4 | Scope denotes caller input shape. Create/transform scope and optional template are independent fields; core requires a concrete scope and policy. Explicit templates must match scope and policy. | review; consumer validation/tests |
 | API-5 | Template `AlgorithmDetails` owns algorithm configuration; requests own application inputs; providers own typed `ProviderOutput`. Extend typed families before using vendor escape hatches. | review; partial consumer tests |
 | API-6 | Preserve optional/message/oneof presence. Do not synthesize false/default capability claims for unknown values. | review; consumer tests |
 | API-7 | Keep required oneof, enum, field and CEL constraints where appropriate. Generation embeds them; only explicit runtime validation enforces them. Review every tightened constraint as a behavior change. | review; explicit runtime validation/tests |
@@ -75,11 +75,11 @@ These rules apply to `api`. Evidence, check results and exceptions are in `.agen
 | API-12 | Retain XOF/batch bounds and independent negative catalog/validation cases. Run catalog scripts as well as Buf checks when catalog semantics change. | review; local tests, not publication CI |
 | API-13 | Treat wire package version, source/binding Git tags and artifact `api_version` separately. Record source SHA/ref in publication review. | CI templates; review |
 | R1.6 | Put proto/domain conversion in core, not generated bindings or new server-side conversion layers. | review |
-| R1.10 | Do not stage `api/gen/` or `graphify-out/`. Generated-only binding repos are the upstream workflow's publication exception. | review; api gitignore |
+| R1.10 | Do not stage the git-ignored `gen/` tree or `graphify-out/`. Generated-only binding repos are the upstream workflow's publication exception. | review; `api/.gitignore` |
 | R3.2 | Check that an added field is consumed or explicitly rejected; never promise silent acceptance as support. | review |
 | R4.4 | Every new check gets a negative control that fails, then a byte-for-byte restoration. | review |
 | R4.5 | Never weaken existing tests to pass. Changed expectations need a traced behavior change; agents do not edit conformance cases. | review |
-| R5.5 | Do not log key bytes, PINs or credentials. Use secret references in provider-instance configuration, not per-operation credential values. | review |
+| R5.5 | Do not log key bytes, PINs or credentials. Use secret references in provider-instance configuration, not per-operation credential values; the server rejects `CreateKeyRequest.provider_configuration`. | review |
 | R6.1 | Comments explain semantics and rationale. Do not add plan/ticket IDs or phase/next-commit notes to code. | review here; no local comment hook |
 | R6.6 | Stage explicit paths; do not bypass hooks or amend; push only when asked. Use actual publication checks here, not nonexistent `make ci`. | review |
 

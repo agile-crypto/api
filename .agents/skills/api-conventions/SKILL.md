@@ -13,10 +13,7 @@ Its first-party wire package is `caas.crypto.v1`.
 Provider-side protos belong to `citius-server/proto/server/provider/`.
 Storage protos belong to their owning implementation repositories.
 
-Snapshot: `api@60aa503`.
-The checkout is on `feature/pkcs11-provider`, not `main`.
-An existing syntax error blocks the catalog scripts; do not fix it as part of unrelated documentation work.
-Source and enforcement evidence is in the references below.
+Source and enforcement evidence is in the references below; it describes `main`.
 
 ## Layout
 
@@ -31,10 +28,10 @@ Source and enforcement evidence is in the references below.
 | `proto/buf.gen*.yaml` | Go/gateway/OpenAPI and Python generation | Remote Buf plugins |
 | `scripts/` | Catalog tools, Python packaging and destination workflow templates | Python stdlib; generated inputs |
 | `.github/workflows/` | Generate, validate and publish binding updates | Buf, Go/Python, destination repositories |
-| `gen/` | Ignored local Go, OpenAPI and Python outputs | Generator inputs; never handwritten logic |
-| `docs/`, `wiki/`, `README.md` | Design rationale and examples | Schema facts; prose is not authoritative |
+| `gen/` | Git-ignored local Go, OpenAPI and Python outputs | Generator inputs; never handwritten logic |
+| `docs/`, `proto/API_DESIGN_PHILOSOPHY.md`, `README.md` | Design rationale and examples | Schema facts; prose is not authoritative |
 
-`api/wiki/` is ignored. The separately versioned wiki is `api.wiki/` at the workspace root.
+A local `wiki/` folder is git-ignored (`api/.gitignore`). The wiki is the separate `api.wiki` repository.
 There is no repository-local Go application layer, repository pattern or depguard configuration.
 Do not import core, server, SDK or provider implementation code into this contract layer.
 
@@ -65,13 +62,13 @@ Generation and publication outcomes remain unconfirmed.
 
 | Command | Purpose / status |
 |---|---|
-| In `proto/`: `buf lint` | Publication CI gate; passed locally with Buf 1.73.0 |
-| In `proto/`: `buf build` | Confirmed read-only compile check; passed locally |
-| In `proto/`: `buf breaking --against '../.git#ref=main,subdir=proto'` | Confirmed review check, NOT CI; currently fails with six diagnostics |
+| In `proto/`: `buf lint` | Publication CI gate |
+| In `proto/`: `buf build` | Read-only compile check |
+| In `proto/`: `buf breaking --against '../.git#ref=main,subdir=proto'` | Review check on a branch, NOT CI |
 | In `proto/`: `buf generate` | Exact Go/gateway/OpenAPI CI generation command |
 | In `proto/`: `buf generate --template buf.gen.python.yaml` | Exact Python CI generation command |
-| `python3 -B scripts/validate_standard_algorithms.py` | Confirmed catalog check; currently blocked by the existing syntax error |
-| `python3 -B scripts/test_validate_standard_algorithms.py` | Confirmed stdlib unit-test entry point; same existing blocker |
+| `python3 -B scripts/validate_standard_algorithms.py` | Catalog semantic check; local, not CI |
+| `python3 -B scripts/test_validate_standard_algorithms.py` | Stdlib unit tests for the catalog checker; local, not CI |
 | In the assembled Go module: `go mod tidy` then `go build ./...` | Exact publication gate; assembly must be outside the source checkout |
 
 There is no `make ci`, PR-check workflow, tracked hook suite, Ruff configuration or mypy gate here.

@@ -34,7 +34,7 @@ When you learn something durable (still true next month, useful to the next agen
    outside the `factory-console` markers (the console rewrites what is between them). A goal, a
    non-goal, a cross-repo rule or a decision goes into the design goals file.
 2. Open a small docs-only pull request: one topic, at most a few lines. Cite the evidence as
-   `path:line` at a commit, or link the issue or PR where it was decided.
+   `path and symbol` at a commit, or link the issue or PR where it was decided.
 3. Title it `knowledge: <repo or project>: <what>` and name the work item (`repo#n`) in the body.
 4. Never merge it yourself. A person reviews it like code.
 

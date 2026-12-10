@@ -17,10 +17,11 @@ Code and current deployed catalog win over stale plans or category files.
 |---|---|---|
 | `api/proto/types/templates.proto`, `algorithm_params.proto` | AlgorithmDetails oneof and typed parameters | API types and buf.validate |
 | `api/proto/standard_algorithms.json` | Canonical merged catalogue delivered by API | Existing TemplateInfo schema |
-| `api/proto/standard_algorithms/*.json` | Category-source catalogues | Existing schema; presently stale versus merged output |
+| `citius-server/proto/standard_algorithms.json`, `citius-core/data/standard_algorithms.json` | Copies of the merged catalogue the server loads and core tests read | Must stay identical to the API copy |
+| `citius-server/proto/standard_algorithms/*.json`, `merge_catalog.sh` | Category-source catalogues and their merge script | Existing schema; they lack metadata the merged copy has |
 | `citius-core/template/` | Catalog loading, matching, digest constraints, retained-key shape | Core vocabulary, API types, core errors; no sibling domains |
-| `citius-core/provider/` | Backend and optional primitive ports, matching/transfer properties | Core vocabulary, generated provider messages; no adapters |
-| `citius-core/service/` | Cross-domain orchestration and stored provider/template routing | Core domains and provider ports |
+| `citius-core/provider/` | Backend and optional primitive ports, matching/transfer properties; also `software/` and `loopback/` copies used by core tests | Core vocabulary, generated provider messages; no adapters |
+| `citius-core/service/key/`, `citius-core/service/crypto/` | Cross-domain orchestration and stored provider/template routing | Core domains and provider ports |
 | `citius-server/internal/provider/{software,openssl}/` | Concrete Go/CIRCL or OpenSSL operations and encodings | Core ports/errors, generated types; openssl may use ossl-go |
 | `citius-server/internal/app/validate.go` | Template/provider startup consistency | Both template/provider domains |
 | `citius-server/internal/cmd/server/wire.go` | Registration and configured contexts | Server adapters/application wiring |
@@ -29,10 +30,10 @@ Code and current deployed catalog win over stale plans or category files.
 
 ## Before you change code
 
-1. Read [rules](./RULES.md), [architecture](./references/architecture.md) and [findings](./references/findings.md).
+1. Read [rules](./RULES.md), [architecture](./references/architecture.md) and [contracts](./references/contracts.md).
 2. Trace one comparable existing algorithm from catalog to typed request, provider dispatch and tests.
 3. Classify the change: new parameter set within an existing arm, new algorithm arm, new operation, or missing binding support.
-4. Compare merged API/server catalogs with category files before any merge; the merge scripts are not a safe no-op today.
+4. Compare the merged catalog copies with the server's category files before any merge; `merge_catalog.sh` output is not the committed file.
 5. Check local/released module versions and replace/workspace paths. Do not claim a local change is used by the server without checking resolution.
 
 ## Implementation sequence
@@ -53,13 +54,15 @@ State strength/PQ/standards properties only with evidence; securityGuarantees ar
 For prehashed signature scopes, set `acceptedDigestHashes`.
 For reusable retained keys, set `keyMaterialFamily` and support the typed key shape in `template/key_material_compatibility.go`.
 Algorithm FIPS approval is not provider certification; keep implementation properties on the provider.
-Update API and the server's loaded `proto/standard_algorithms.json` coherently.
-Reconcile stale category-source metadata before running either `merge_catalog.sh`; inspect the full output diff.
+Update the API, server and core copies of `standard_algorithms.json` together and keep them byte-identical.
+Run `python3 scripts/validate_standard_algorithms.py` in `api/` against the changed catalog.
+Reconcile category-source metadata before running `merge_catalog.sh`; inspect the full output diff.
 
 ### 3. Implement the actual provider path
 
 Ports are `citius-core/provider/backend.go`, not a server `internal/provider/backend.go`.
-Implement in the chosen server provider under `internal/provider/software/` or `internal/provider/openssl/`.
+Implement in the server provider the server registers: `internal/provider/software/` or `internal/provider/openssl/`.
+Core's `provider/software/` copy serves core tests; check whether it must follow.
 Add all operations the template declares through the existing optional interfaces.
 Validate provider requests, use core errors with an op, and reject unsupported arms/parameter combinations.
 Bad signatures map to `Valid:false` without an error; malformed keys/configuration remain errors.
@@ -76,7 +79,7 @@ Only add named constants, options, codecs or an in-package capability type when 
 Keep names open to external providers; package-private Capability methods mean callers cannot implement one outside ossl.
 Update `ossl/nocgo.go` for any exported API change; use explicit Close/Unload, not finalizers or a fictitious public Free.
 Preserve message versus raw-digest semantics. Use `SealErr` on fallible provider paths.
-Review constant-time and zeroization claims; do not copy the known custom-unpadding defect or claim all exposed algorithms are constant-time.
+Review constant-time and zeroization claims; do not claim all exposed algorithms are constant-time.
 
 ### 5. Advertise only verified support
 
@@ -108,11 +111,13 @@ Keep implementation code, metadata, documented properties and declared limitatio
 ## Before you commit
 
 Run the gate of each changed repo, not an invented global "add algorithm" command:
-- Core: `make ci` (lint-go, buf lint, diff checks and race tests).
-- Server: `make ci OPENSSL_PREFIX=<matching-install>` (lint, race tests and smoke).
-- Binding: `OPENSSL_PREFIX=<matching-install> ./scripts/ci.sh` (fmt, vet, build, race, cgocheck2, nocgo, parity).
-- API schema: the publish workflow runs `buf lint` and `buf generate` from `api/proto`.
-Exact commands, sysroot/rpath setup, generation owners and the tested baseline are in [checks](./references/checks.md).
+- Core: the steps of `citius-core/.github/workflows/ci.yml` (`go build`, `go vet`, `go test -race`, golangci-lint); core has no Makefile.
+- Server: `make proto`, then `make ci OPENSSL_PREFIX=<OpenSSL 3.5+ install>` (lint-go, buf lint, race tests, smoke).
+- Binding: `OPENSSL_PREFIX=<OpenSSL 3.5+ install> ./scripts/ci.sh`, which its CI runs (`make ci`: vet, fmt-check, race, cgocheck2, nocgo, api-parity).
+- API schema: `buf lint` in `api/proto`, as the publish workflows do; catalog: `validate_standard_algorithms.py`.
+Exact commands and limits are in [checks](./references/checks.md); per-repo detail is in
+[core checks](https://github.com/agile-crypto/citius-core/blob/HEAD/.agents/skills/citius-core-conventions/references/checks.md), [server checks](https://github.com/agile-crypto/citius-server/blob/HEAD/.agents/skills/citius-server-conventions/references/checks.md),
+[ossl-go checks](https://github.com/agile-crypto/ossl-go/blob/HEAD/.agents/skills/ossl-go-conventions/references/checks.md) and [api checks](../api-conventions/references/checks.md).
 For read-only review, use complete out-of-tree copies and offline Go flags; never regenerate or tidy the source repos.
 
 ## Most important rules
@@ -122,10 +127,6 @@ Also apply **R1.1**, **R1.3**, **R1.5**, **R1.10**, **R2.1**, **R2.3**, **R4.5**
 
 ## References and current gaps
 
-- [Architecture](./references/architecture.md), [rules and evidence](./references/rules.md), [contracts](./references/contracts.md).
-- [Checks](./references/checks.md), [security](./references/security.md), [findings](./references/findings.md).
-- Core KeyRules still panics; custody fields are declared but not applied by Match.
-- Merged catalogs and category files disagree; blind merging loses metadata and can fail loader validation.
-- OpenSSL prehashed methods exist but their template IDs are not advertised.
+- [Architecture](./references/architecture.md), [rules and evidence](./references/rules.md), [contracts](./references/contracts.md), [checks](./references/checks.md).
+- Security review of a new algorithm: the `citius-security-review` skill (kept private; factory agents have it).
 - FIPS flags do not prove certification or that Go-generated symmetric material originated in the module.
-- Binding race baseline fails due to the local FIPS-helper build-tag mismatch; do not describe a green all-repo gate.
