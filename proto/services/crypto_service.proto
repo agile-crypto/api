@@ -135,7 +135,7 @@ service CryptoService {
   // The public key is provided in the request, and the signature is verified against the provided data.
   rpc VerifyWithPublicKey(VerifyWithPublicKeyRequest) returns (VerifyWithPublicKeyResponse) {
     option (google.api.http) = {
-      post: "/v1/verify/publickey"
+      post: "/v1/verify:publickey"
       body: "*"
     };
   }
