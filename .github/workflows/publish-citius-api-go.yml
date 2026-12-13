@@ -38,6 +38,19 @@ jobs:
         working-directory: api/proto
         run: buf lint
 
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: buf build JSON image
+        working-directory: api/proto
+        run: buf build --exclude-imports -o "${RUNNER_TEMP}/image.json"
+
+      - name: Check HTTP routes
+        working-directory: api
+        run: python3 -B scripts/check_http_routes.py "${RUNNER_TEMP}/image.json"
+
       - name: buf generate
         working-directory: api/proto
         run: buf generate

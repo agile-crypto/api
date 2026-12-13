@@ -40,6 +40,14 @@ jobs:
         working-directory: api/proto
         run: buf lint
 
+      - name: buf build JSON image
+        working-directory: api/proto
+        run: buf build --exclude-imports -o "${RUNNER_TEMP}/image.json"
+
+      - name: Check HTTP routes
+        working-directory: api
+        run: python3 -B scripts/check_http_routes.py "${RUNNER_TEMP}/image.json"
+
       - name: Generate Python bindings
         working-directory: api/proto
         run: buf generate --template buf.gen.python.yaml
