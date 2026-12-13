@@ -1,0 +1,51 @@
+name: Check
+
+# Contract checks on every pull request and on push to main (api#7):
+# buf lint, buf build to a JSON image, the route-clash checker's tests, then
+# the checker on the real protos. A route clash (two routes with the same HTTP
+# method that match one concrete URL) fails this workflow.
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout api
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: api
+
+      - name: Setup buf
+        uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1
+        with:
+          version: "1.76.0"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: buf lint
+        working-directory: api/proto
+        run: buf lint
+
+      - name: buf build JSON image
+        working-directory: api/proto
+        run: buf build --exclude-imports -o "${RUNNER_TEMP}/image.json"
+
+      - name: Route checker tests
+        working-directory: api
+        run: python3 -B scripts/test_check_http_routes.py
+
+      - name: Check HTTP routes
+        working-directory: api
+        run: python3 -B scripts/check_http_routes.py "${RUNNER_TEMP}/image.json"
